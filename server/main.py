@@ -11,11 +11,20 @@ from data.members import members
 from data.tools import tools
 from llm import send_message
 from llm_errors import MalformedReplyError, to_http_error, with_timeout
+from contextlib import asynccontextmanager
+from retrieval import build_store, store
+import time
 
 load_dotenv()
 
-app = FastAPI()
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    started = time.perf_counter()
+    build_store()
+    print(f"embedding worked for {len(store)} items - {round((time.perf_counter() - started * 1000))}ms")
+    yield
+app = FastAPI(lifespan=lifespan)
 
 class Tool(BaseModel):
     id: int
