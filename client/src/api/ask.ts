@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Dispatch, SetStateAction } from 'react';
 import { LLMResponse, RequestStateStream } from '../App';
 import { apiPost, apiPostStream } from './client'
 
@@ -8,7 +8,7 @@ export function llmSendQuestion(question: string, signal?: AbortSignal): Promise
 }
 
 
-export async function llmSendQuestionStream(question: string, stateMessage: React.SetStateAction , stateRequest:React.SetStateAction ,signal?: AbortSignal) { //function takes the two setFunctions
+export async function llmSendQuestionStream(question: string, stateMessage: Dispatch<SetStateAction<string>>, stateRequest: Dispatch<SetStateAction<RequestStateStream>>, signal?: AbortSignal) { //function takes the two setFunctions
     try {
         const response = await apiPostStream("/api/ask", { question }, signal);
 
@@ -18,7 +18,7 @@ export async function llmSendQuestionStream(question: string, stateMessage: Reac
         let received = "";
 
         while (true) {
-            stateRequest({status:"receiving"})
+            stateRequest({ status: "receiving" })
             const { done, value } = await reader.read();
             if (done) break;
             const text = decoder.decode(value, { stream: true });
@@ -26,11 +26,11 @@ export async function llmSendQuestionStream(question: string, stateMessage: Reac
             received += text;
         }
         console.log("Stream closed. Full text:", received)
-        stateRequest({status:"success"}) // stream closed - text received in full, report it as such to the state request
+        stateRequest({ status: "success" }) // stream closed - text received in full, report it as such to the state request
         return received;
     } catch (err) {
         console.error("apiPost failed", err)
-        stateRequest({status:"error", msg: "error with the stream"})
+        stateRequest({ status: "error", msg: "error with the stream" })
         throw err
     }
 }
