@@ -2,7 +2,7 @@ import type { ApiErrorBody } from "../types";
 
 // Requests go to /api/... on the same origin; the Vite dev server forwards
 // them to the FastAPI server (see vite.config.ts).
-const BASE_URL = "";
+const BASE_URL = "http://127.0.0.1:8000";
 
 export class ApiError extends Error {
   status: number;
@@ -56,4 +56,22 @@ export const apiPost = async <T>(
   if (!response.ok) throw await toApiError(response);
 
   return (await response.json()) as T;
+};
+
+export const apiPostStream = async (
+  path: string,
+  body: unknown,
+  signal?: AbortSignal,
+): Promise<Response> => {
+  console.log(`${BASE_URL}${path}`)
+  const response = await fetch(`${BASE_URL}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+
+  if (!response.ok) throw await toApiError(response);
+
+  return response;
 };

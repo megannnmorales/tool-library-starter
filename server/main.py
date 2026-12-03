@@ -7,6 +7,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel
+from fastapi.middleware.cors import CORSMiddleware
 
 from data.loans import loans
 from data.members import members
@@ -37,6 +38,18 @@ async def lifespan(app):
 
 
 app = FastAPI(lifespan=lifespan)
+
+#I was getting error responses... idk if this is needed or a misconfiguration on my part
+#so i needed to add this...
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 class Tool(BaseModel):
