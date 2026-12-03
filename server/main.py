@@ -5,15 +5,21 @@ from datetime import date
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel
 
 from data.loans import loans
 from data.members import members
 from data.tools import tools
-from llm import send_message
+from llm import stream_message
 from llm_errors import MalformedReplyError, to_http_error, with_timeout
 from retrieval import build_store, retrieve, store, tool_to_context
+from fastapi.responses import StreamingResponse
+import asyncio
+import os
+
+STREAM_ERROR = "\n[[stream-error]]"
+BREAK_STREAM_AFTER = int(os.getenv("BREAK_STREAM_AFTER") or 0)
 
 load_dotenv()
 
@@ -179,12 +185,14 @@ async def ask(body: AskRequest) -> AskResponse:
         print(f'[ask] "{question}" ->', " | ".join(f"{m['tool']['name']} {m['score']:.2f}" for m in matches))
 
         if matches[0]["score"] < RELEVANCE_THRESHOLD:
-            return {"answer": NO_MATCH_ANSWER}
+            return PlainTextResponse(NO_MATCH_ANSWER)
 
+            # return {"answer": NO_MATCH_ANSWER}
         records = "\n".join(tool_to_context(m["tool"]) for m in matches)
 
-        reply = await with_timeout(
-            send_message(
+
+        tokens = (
+            stream_message(
                 system=f"{SYSTEM_PROMPT}\n\nTool records:\n{records}",
                 messages=[{"role": "user", "content": question}],
                 # Answering from records is a consistency task: keep it low.
@@ -192,12 +200,38 @@ async def ask(body: AskRequest) -> AskResponse:
                 top_p=0.9,
             )
         )
-
-        if not reply["content"] or not reply["content"].strip():
+        try:
+            first = await with_timeout(anext(tokens), 20)
+        except StopAsyncIteration:
             raise MalformedReplyError("The model returned an empty reply")
+        
+        # if not tokens["content"] or not tokens["content"].strip():
+        #     raise MalformedReplyError("The model returned an empty reply")
 
-        return {"answer": reply["content"].strip()}
+        # return {"answer": tokens["content"].strip()}
+    
     except Exception as err:
         print("POST /api/ask failed:", type(err).__name__, err)
         status, message = to_http_error(err)
         raise HTTPException(status_code=status, detail=message)
+
+    
+    async def rest():
+        try: 
+            yield first
+            # sent = 0
+            async for token in tokens:
+                # if BREAK_STREAM_AFTER and sent >= BREAK_STREAM_AFTER:
+                #     raise RuntimeError("test: stream broken on purpose")
+                yield token
+                # sent += 1
+        except asyncio.CancelledError:
+            print("Client disconnected - stream stopping")
+            raise
+        except Exception as err:
+            print("API failed partway:", type(err).__name__, err)
+            yield STREAM_ERROR
+        finally: 
+            await tokens.aclose()
+        
+    return StreamingResponse(rest(), media_type="text/plain")
