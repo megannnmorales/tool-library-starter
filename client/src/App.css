@@ -1,0 +1,22 @@
+.chat {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.user,
+.llm {
+  max-width: 70%;
+  padding: 8px 12px;
+  border-radius: 12px;
+}
+
+.user {
+  align-self: flex-end;
+  background: #8ff8a0;
+}
+
+.llm {
+  align-self: flex-start;
+  background: #eeeeee;
+}
