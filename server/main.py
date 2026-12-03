@@ -1,3 +1,5 @@
+import time
+from contextlib import asynccontextmanager
 from datetime import date
 
 from dotenv import load_dotenv
@@ -11,20 +13,25 @@ from data.members import members
 from data.tools import tools
 from llm import send_message
 from llm_errors import MalformedReplyError, to_http_error, with_timeout
-from contextlib import asynccontextmanager
-from retrieval import build_store, store
-import time
+from retrieval import build_store, retrieve, store, tool_to_context
 
 load_dotenv()
 
 
+# Runs once when the server starts, before it accepts any requests: embed
+# every tool now, not on every question. If build_store() raises, the
+# server doesn't start ("Application startup failed"), rather than running
+# with an empty store.
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(app):
     started = time.perf_counter()
     build_store()
-    print(f"embedding worked for {len(store)} items - {round((time.perf_counter() - started * 1000))}ms")
+    print(f"Embedded {len(store)} tools in {round((time.perf_counter() - started) * 1000)}ms")
     yield
+
+
 app = FastAPI(lifespan=lifespan)
+
 
 class Tool(BaseModel):
     id: int
@@ -126,15 +133,28 @@ def get_overdue_loans() -> LoansResponse:
 
 MAX_QUESTION_LENGTH = 500
 
+# Chosen from measured top scores on this data. Clearly out-of-scope
+# questions scored 0.12-0.25; weak but genuine paraphrases scored 0.21-0.30.
+# They overlap, so 0.25 is a trade-off: it turns away weather, prices and
+# trivia, refuses a couple of vague in-scope questions ("gutters", "bike
+# bolt"), and leaves near misses ("lawnmower", "chainsaw") to the system
+# prompt's "only answer from these records".
+RELEVANCE_THRESHOLD = 0.25
+
+NO_MATCH_ANSWER = "I don't have information about that in the Tool Library's records. Try asking about a specific tool, or check with a volunteer."
+
+# Day 2's role-scoping, kept. Day 2's "you cannot see the catalogue" line
+# is gone: the model can now see the records it's given, and that line
+# would make it refuse to use them.
 SYSTEM_PROMPT = """You are the assistant for the Neighbourhood Tool Library, a community library where members borrow tools instead of buying them.
 Help members with questions about borrowing, returning and looking after tools.
-You cannot see the library's catalogue, stock levels, loan records or member details. If a question needs any of that, say clearly that you can't check it and suggest asking a volunteer. Never invent tool names, availability, loan periods or prices.
+Answer using ONLY the tool records below. If the records don't contain the answer, say you don't have that information and suggest asking a volunteer. Never invent tools, loan periods, availability or dates.
 Keep answers to two or three friendly sentences."""
 
 
-# Returns an error message for an unusable question, or None if it's fine.
-# (A missing or non-string question never gets this far: AskRequest
-# rejects it with the 400 "Bad request" above.)
+# Unchanged from Day 2. Returns an error message for an unusable question,
+# or None if it's fine. (A missing or non-string question never gets this
+# far: AskRequest rejects it with the 400 "Bad request" above.)
 def validate_question(question):
     if question.strip() == "":
         return "Please send a question as a non-empty string."
@@ -148,15 +168,27 @@ async def ask(body: AskRequest) -> AskResponse:
     problem = validate_question(body.question)
     if problem:
         raise HTTPException(status_code=400, detail=problem)
+    question = body.question.strip()
 
     try:
+        # retrieve() is an ordinary (sync) function: embedding one short
+        # question takes a few milliseconds, which is fine at this scale.
+        # It's inside the try, so an embedding error gets the same handling
+        # as a model error.
+        matches = retrieve(question, 3)
+        print(f'[ask] "{question}" ->', " | ".join(f"{m['tool']['name']} {m['score']:.2f}" for m in matches))
+
+        if matches[0]["score"] < RELEVANCE_THRESHOLD:
+            return {"answer": NO_MATCH_ANSWER}
+
+        records = "\n".join(tool_to_context(m["tool"]) for m in matches)
+
         reply = await with_timeout(
             send_message(
-                system=SYSTEM_PROMPT,
-                messages=[{"role": "user", "content": body.question.strip()}],
-                # Short, friendly prose: a little variety reads naturally,
-                # but low enough that it stays on-task and doesn't wander.
-                temperature=0.3,
+                system=f"{SYSTEM_PROMPT}\n\nTool records:\n{records}",
+                messages=[{"role": "user", "content": question}],
+                # Answering from records is a consistency task: keep it low.
+                temperature=0.2,
                 top_p=0.9,
             )
         )

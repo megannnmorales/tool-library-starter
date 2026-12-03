@@ -7,7 +7,7 @@ import sys
 
 import httpx
 
-questions = ["something to dig up my vegetable patch"
+questions = [
     # Paste your questions here, in the same order as eval-questions.md
 ]
 
