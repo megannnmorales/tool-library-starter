@@ -16,5 +16,5 @@ tools = [
     {"id": 15, "name": "Rototiller", "category": "garden", "description": "Petrol rototiller for breaking up soil before planting. Requires some experience to operate safely.", "loan_period_days": 3, "available": False},
     {"id": 16, "name": "Stud Finder", "category": "hand", "description": "Electronic stud finder for locating wall studs before drilling or hanging shelves.", "loan_period_days": 7, "available": True},
     {"id": 17, "name": "Paint Sprayer", "category": "power", "description": "Airless paint sprayer for large surfaces like fences and walls.", "loan_period_days": 5, "available": True},
-    {"id": 18, "name": "Generator", "category": "equipment", "description": "Small petrol generator, 2000W output, good for camping or emergency power.", "loan_period_days": 5, "available": True},
+    {"id": 18, "name": "Generator", "category": "equipment", "description": "Small petrol generator, 2000W output, good for camping or emergency power This tool has been edited", "loan_period_days": 6, "available": True},
 ]

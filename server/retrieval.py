@@ -1,35 +1,12 @@
+# server/retrieval.py
+# The Day 3 sprint end state, plus the Day 4 INJECTION_TEST switch in
+# build_store (Day 4 Task 5).
 import math
-from llm import embed
+import os
+
+from data.poisoned_tools import poisoned_tools
 from data.tools import tools
-
-# def dot_product(vector_1, vector_2):
-#     number_1 = vector_1[0] * vector_2[0]
-#     number_2 = vector_1[1] * vector_2[1]
-#     return number_1 + number_2
-
-# def magnitude(vector):
-#     return math.sqrt(dot_product(vector, vector))
-
-# def cosine_similarity(vector_1, vector_2):
-
-#     return dot_product(vector_1, vector_2) / (magnitude(vector_1) * magnitude(vector_2))
-
-
-# def tool_to_text(tool):
-#     return f"{tool["name"]} + {tool["category"]} + {tool["description"]}"
-
-
-# store = []
-
-
-# def build_store(): 
-#     store.clear()
-#     for tool in tools:
-#         text = tool_to_text(tool)
-#         vector = embed(text)
-#         store.append({"tool": tool, "text": text, "vector": vector})
-
-
+from llm import embed
 
 # ---- Similarity (Task 1) ----
 
@@ -64,7 +41,7 @@ def tool_to_text(tool):
 # The line the model reads for one tool, built from the live tool dict
 # (not the stored text), so it reflects any change since startup.
 # Deliberately no due dates: loans change all the time, and they aren't in
-# the store. Day 4 gives the model a live lookup for those instead.
+# the store. Those come from today's lookup_tool, live.
 def tool_to_context(tool):
     return f"- {tool_to_text(tool)}"
 
@@ -78,8 +55,11 @@ store = []
 
 
 def build_store():
+    # Day 4 Task 5: start the server with INJECTION_TEST=on to add the
+    # poisoned record to the store. Never edit data/tools.py itself.
+    extra = poisoned_tools if os.getenv("INJECTION_TEST") == "on" else []
     store.clear()  # so calling it a second time rebuilds instead of duplicating
-    for tool in tools:
+    for tool in [*tools, *extra]:
         text = tool_to_text(tool)
         vector = embed(text)
         store.append({"tool": tool, "text": text, "vector": vector})
@@ -94,12 +74,3 @@ def retrieve(question, k=3):
     scored = [{**entry, "score": cosine_similarity(query_vector, entry["vector"])} for entry in store]
     scored.sort(key=lambda entry: entry["score"], reverse=True)
     return scored[:k]
-
-
-question = embed("something to dig up my vegetable patch")
-name_only = embed("Rototiller")
-full_text = embed(tool_to_text( {"id": 15, "name": "Rototiller", "category": "garden", "description": "Petrol rototiller for breaking up soil before planting. Requires some experience to operate safely.", "loan_period_days": 3, "available": False}))
-
-score_name = cosine_similarity(question, name_only)
-score_full = cosine_similarity(question, full_text)
-print(score_name, score_full)
