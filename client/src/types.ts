@@ -46,3 +46,30 @@ export interface LoansResponse {
 export interface ApiErrorBody {
   detail: string;
 }
+
+// POST /api/ask request body. Since Task 2 the answer comes back as a
+// plain-text stream, not JSON, so there is no response type for it.
+export interface AskRequest {
+  question: string;
+}
+
+// Where an assistant message is up to:
+// "waiting"   - request sent, nothing back yet
+// "streaming" - text is arriving
+// "done"      - the stream closed normally
+// "error"     - the server said no before any text
+export type AssistantStatus = "waiting" | "streaming" | "done" | "error";
+
+export interface UserMessage {
+  role: "user";
+  content: string;
+}
+
+export interface AssistantMessage {
+  role: "assistant";
+  content: string;
+  status: AssistantStatus;
+  error: string | null;
+}
+
+export type ChatMessage = UserMessage | AssistantMessage;

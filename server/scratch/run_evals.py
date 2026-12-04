@@ -8,7 +8,21 @@ import sys
 import httpx
 
 questions = [
-    # Paste your questions here, in the same order as eval-questions.md
+   "What can I use to put some screws in?",
+
+   "What can I use to fix clothes",
+
+   "What can i use for painting?,"
+
+
+  " When is the pressure washer due back?",
+
+
+  " I need something to help me get on the roof of the house?",
+
+
+   "I want something that I can eat."
+
 ]
 
 

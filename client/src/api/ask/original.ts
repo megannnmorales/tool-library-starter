@@ -1,6 +1,6 @@
 import React, { Dispatch, SetStateAction } from 'react';
-import { LLMResponse, RequestStateStream } from '../App';
-import { apiPost, apiPostStream } from './client'
+import { LLMResponse, RequestStateStream } from '../../App-original';
+import { apiPost, apiPostStream } from '../client'
 
 
 export function llmSendQuestion(question: string, signal?: AbortSignal): Promise<LLMResponse> {
